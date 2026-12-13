@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccessDirection {
+  PROVIDE
+  RECEIVE
+}
+
+model Company {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedEntities     Entity[]       @relation("EntityOwner")
+  accesses          EntityAccess[]
+  providedSchedules Schedule[]     @relation("ScheduleProvider")
+  auditLogs         ApiAuditLog[]
+}
+
+model Entity {
+  id             String @id @default(uuid()) @db.Uuid
+  entityCode     String @unique
+  name           String
+  ownerCompanyId String @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownerCompany Company @relation("EntityOwner", fields: [ownerCompanyId], references: [id])
+
+  accesses  EntityAccess[]
+  schedules Schedule[]
+  auditLogs ApiAuditLog[]
+
+  @@index([ownerCompanyId])
+}
+
+model EntityAccess {
+  id        String          @id @default(uuid()) @db.Uuid
+  companyId String          @db.Uuid
+  entityId  String          @db.Uuid
+  direction AccessDirection
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+  entity  Entity  @relation(fields: [entityId], references: [id])
+
+  credential ApiCredential?
+
+  @@unique([companyId, entityId, direction])
+  @@index([entityId, direction])
+  @@index([companyId, isActive])
+}
+
+model ApiCredential {
+  id       String @id @default(uuid()) @db.Uuid
+  accessId String @unique @db.Uuid
+
+  username     String @unique
+  passwordHash String
+
+  isActive       Boolean   @default(true)
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  access EntityAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
+
+  auditLogs ApiAuditLog[]
+
+  @@index([isActive, lockedUntil])
+}
+
+model Schedule {
+  id                String @id @default(uuid()) @db.Uuid
+  entityId          String @db.Uuid
+  providerCompanyId String @db.Uuid
+
+  scheduleDate    DateTime @db.Date
+  intervalMinutes Int
+
+  revision Int @default(1)
+
+  createdAt DateTime @default(now())
+
+  entity          Entity  @relation(fields: [entityId], references: [id])
+  providerCompany Company @relation("ScheduleProvider", fields: [providerCompanyId], references: [id])
+
+  blocks ScheduleBlock[]
+
+  @@unique([entityId, providerCompanyId, scheduleDate, revision])
+  @@index([entityId, scheduleDate, createdAt])
+  @@index([providerCompanyId, createdAt])
+  @@index([entityId, providerCompanyId, scheduleDate])
+}
+
+model ScheduleBlock {
+  id         String @id @default(uuid()) @db.Uuid
+  scheduleId String @db.Uuid
+
+  blockIndex Int
+  value      Json @db.JsonB
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, blockIndex])
+  @@index([scheduleId])
+}
+
+model ApiAuditLog {
+  id           String  @id @default(uuid()) @db.Uuid
+  companyId    String? @db.Uuid
+  entityId     String? @db.Uuid
+  credentialId String? @db.Uuid
+
+  action     String
+  success    Boolean
+  statusCode Int?
+
+  ipAddress String?
+  userAgent String?
+
+  details Json?
+
+  createdAt DateTime @default(now())
+
+  company    Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  entity     Entity?        @relation(fields: [entityId], references: [id], onDelete: SetNull)
+  credential ApiCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([entityId, createdAt])
+  @@index([action, createdAt])
+}

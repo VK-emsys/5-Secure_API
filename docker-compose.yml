@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: secure-data-exchange-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: exchange_user
+      POSTGRES_PASSWORD: admin_user_9976
+      POSTGRES_DB: secure_exchange
+    ports:
+      - "5432:5432"
+    volumes:
+      - exchange_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  exchange_postgres_data:
